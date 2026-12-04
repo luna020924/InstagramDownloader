@@ -21,11 +21,11 @@ Instagram이나 Twitter/X에서 본 사진과 영상을 안드로이드 폰에 �
 
 ## 설치 파일
 
-- 현재 소스 버전: `0.2.1` — 기존 UI와 오버레이를 복구하고 자동 닫힘·Twitter/X 미리보기·사진 저장 속도를 개선했습니다. Instagram 스토리 인증 수정도 유지합니다.
-- 수정본 빌드 파일: `InstaShareDownloader-0.2.1-debug.apk`
-- 기존 GitHub 공개 릴리스: `v0.1.0` — 스토리 수정이 포함되기 전 버전입니다.
+- 현재 소스 버전: `0.2.2` — 사용자 ID 쿠키가 만료돼도 남아 있는 로그인 세션에서 인증에 필요한 ID를 읽도록 수정했습니다. 게시물·릴스도 스토리와 동일한 인증 API로 추출하며, 기존 UI와 오버레이는 유지합니다.
+- 수정본 빌드 파일: `InstaShareDownloader-0.2.2-debug.apk`
+- 공개 APK는 GitHub 릴리스에서 받을 수 있습니다. [v0.2.2 릴리스](https://github.com/luna020924/InstagramDownloader/releases/tag/v0.2.2)
 
-공개된 설치 파일은 GitHub 릴리스에서 확인할 수 있습니다. `0.2.1`을 직접 만들려면 아래 빌드 방법을 이용하세요.
+`0.2.2`를 직접 만들려면 아래 빌드 방법을 이용하세요.
 
 ## 사용 방법
 
@@ -72,7 +72,7 @@ Instagram 스토리 링크를 공유하면 앱이 먼저 물어봅니다.
 빌드가 끝나면 APK는 아래 위치에 만들어집니다.
 
 ```text
-app/build/outputs/apk/debug/InstaShareDownloader-0.2.1-debug.apk
+app/build/outputs/apk/debug/InstaShareDownloader-0.2.2-debug.apk
 ```
 
 ## 테스트

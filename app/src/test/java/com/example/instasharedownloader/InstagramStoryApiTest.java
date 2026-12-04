@@ -70,6 +70,31 @@ public final class InstagramStoryApiTest {
     }
 
     @Test
+    public void missingUserCookieUsesAccountPrefixWithoutChangingSession() throws Exception {
+        for (String sessionId : new String[]{"123456789012345%3Asigned%253Avalue",
+                "123456789012345%3asigned", "123456789012345:signed"}) {
+            String cookie = "csrftoken=test; sessionid=" + sessionId;
+            String authorization = InstagramStoryApi.authorization(cookie);
+            JSONObject session = new JSONObject(new String(Base64.getDecoder().decode(
+                    authorization.substring("Bearer IGT:2:".length())), StandardCharsets.UTF_8));
+            assertEquals("123456789012345", session.getString("ds_user_id"));
+            assertEquals(sessionId, session.getString("sessionid"));
+        }
+        assertNull(InstagramStoryApi.sessionUserId("sessionid=123not-an-account"));
+        assertNull(InstagramStoryApi.sessionUserId("sessionid=%31%32%33%3Asigned"));
+    }
+
+    @Test
+    public void recoveredAccountIsUsedForNativeRequestHeaders() throws Exception {
+        FakeConnection connection = new FakeConnection(200, "{\"status\":\"ok\",\"items\":[]}");
+        InstagramStoryApi.fetch("https://www.instagram.com/api/v1/media/123/info/",
+                "https://www.instagram.com/p/example/", "sessionid=42%3Asession", url -> connection);
+        assertEquals("42", connection.getRequestProperty("IG-Intended-User-ID"));
+        assertEquals("42", connection.getRequestProperty("IG-U-DS-User-ID"));
+        assertNotNull(connection.getRequestProperty("Authorization"));
+    }
+
+    @Test
     public void usesNativeHeadersAndDisconnectsAfterSuccess() throws Exception {
         FakeConnection connection = new FakeConnection(200, "{\"status\":\"ok\",\"reels\":{}}");
         String body = InstagramStoryApi.fetch("https://www.instagram.com/api/v1/feed/reels_media/",

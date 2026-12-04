@@ -33,6 +33,30 @@ import static org.junit.Assert.assertEquals;
 @RunWith(AndroidJUnit4.class)
 public final class StoryDeviceTest {
     @Test
+    public void reportsSessionShapeWithoutExposingCredentials() {
+        Assume.assumeTrue("Live Instagram test is opt-in", "true".equals(
+                InstrumentationRegistry.getArguments().getString("liveInstagram")));
+        String cookie = CookieManager.getInstance().getCookie("https://www.instagram.com/");
+        boolean userId = false;
+        boolean sessionId = false;
+        boolean sessionUserId = false;
+        if (cookie != null) {
+            for (String part : cookie.split(";")) {
+                String value = part.trim();
+                if (value.startsWith("ds_user_id=")) userId = value.substring(11).matches("\\d+");
+                if (value.startsWith("sessionid=")) {
+                    sessionId = value.length() > 10;
+                    sessionUserId = value.substring(10).matches("(?i)^\\d+(?:%3a|:).*");
+                }
+            }
+        }
+        Bundle summary = new Bundle();
+        summary.putString("stream", "Session shape: userId=" + userId
+                + " sessionId=" + sessionId + " sessionUserId=" + sessionUserId + "\n");
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, summary);
+    }
+
+    @Test
     public void canResolveAnAvailableStoryWithStoredSession() throws Exception {
         Bundle args = InstrumentationRegistry.getArguments();
         Assume.assumeTrue("Live Instagram test is opt-in", "true".equals(args.getString("liveInstagram")));
@@ -70,6 +94,61 @@ public final class StoryDeviceTest {
                 + " images=" + items.stream().filter(item -> item.kind == MediaItem.Kind.IMAGE).count()
                 + " videos=" + items.stream().filter(item -> item.kind == MediaItem.Kind.VIDEO).count() + "\n");
         InstrumentationRegistry.getInstrumentation().sendStatus(0, summary);
+    }
+
+    @Test
+    public void canResolveAndSavePostAndReelWithStoredSession() throws Exception {
+        Bundle args = InstrumentationRegistry.getArguments();
+        Assume.assumeTrue("Live Instagram test is opt-in", "true".equals(args.getString("liveInstagram")));
+        String cookie = CookieManager.getInstance().getCookie("https://www.instagram.com/");
+        assertNotNull("Instagram session is missing", cookie);
+        InstagramExtractor.updateSessionCookie(cookie);
+        JSONArray tray = fetchJson("https://www.instagram.com/api/v1/feed/reels_tray/", cookie)
+                .getJSONArray("tray");
+        boolean postVerified = false;
+        boolean reelVerified = false;
+        int checked = 0;
+        for (int i = 0; i < tray.length() && checked < 4 && !(postVerified && reelVerified); i++) {
+            JSONObject entry = tray.optJSONObject(i);
+            JSONObject user = entry == null ? null : entry.optJSONObject("user");
+            if (user == null || user.optBoolean("is_private", false)) continue;
+            String userId = user.optString("pk", user.optString("id", ""));
+            if (userId.isEmpty()) continue;
+            checked++;
+            JSONArray feed = fetchJson("https://www.instagram.com/api/v1/feed/user/"
+                    + userId + "/?count=12", cookie).optJSONArray("items");
+            if (feed == null) continue;
+            for (int j = 0; j < feed.length() && !(postVerified && reelVerified); j++) {
+                JSONObject post = feed.optJSONObject(j);
+                if (post == null) continue;
+                String code = post.optString("code", "");
+                if (code.isEmpty()) continue;
+                boolean video = post.optInt("media_type") == 2;
+                if (video ? reelVerified : postVerified) continue;
+                List<MediaItem> expected = InstagramExtractor.parseMediaInfo(new JSONObject()
+                        .put("items", new JSONArray().put(post)).toString());
+                if (expected.isEmpty()) continue;
+                List<MediaItem> extracted;
+                try {
+                    extracted = InstagramExtractor.extract("https://www.instagram.com/"
+                            + (video ? "reel/" : "p/") + code + "/");
+                } catch (Exception error) {
+                    throw new AssertionError("Post/reel extraction failed: " + safeError(error));
+                }
+                assertEquals("Post/reel did not return all media", expected.size(), extracted.size());
+                for (int k = 0; k < expected.size(); k++) {
+                    assertEquals(expected.get(k).kind, extracted.get(k).kind);
+                }
+                if ("true".equals(args.getString("downloadMedia"))) verifySave(extracted.get(0));
+                if (video) reelVerified = true; else postVerified = true;
+                Bundle result = new Bundle();
+                result.putString("stream", "Verified " + (video ? "reel" : "post")
+                        + ": count=" + extracted.size() + "\n");
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, result);
+            }
+        }
+        assertTrue("No public post was available to verify", postVerified);
+        assertTrue("No public reel was available to verify", reelVerified);
     }
 
     @Test
@@ -132,7 +211,7 @@ public final class StoryDeviceTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         ContentResolver resolver = context.getContentResolver();
         MediaItem testItem = new MediaItem(item.url, item.kind, item.thumbnailUrl,
-                item.filePrefix, item.referer, "story_fix_test_" + UUID.randomUUID(), true, true);
+                item.filePrefix, item.referer, "instagram_fix_test_" + UUID.randomUUID(), true, true);
         String displayName;
         try {
             displayName = MediaStoreSaver.download(context, testItem, 1, 1, message -> { });
@@ -190,6 +269,11 @@ public final class StoryDeviceTest {
 
     private static String safeError(Throwable error) {
         String message = error.getMessage();
+        if ("Instagram login is required for story links.".equals(message)
+                || "Instagram story API did not return JSON.".equals(message)
+                || "Instagram story API could not complete the request.".equals(message)) {
+            return error.getClass().getSimpleName() + ": " + message;
+        }
         java.util.regex.Matcher status = java.util.regex.Pattern.compile("HTTP (\\d{3})")
                 .matcher(message == null ? "" : message);
         return error.getClass().getSimpleName() + (status.find() ? " HTTP " + status.group(1) : "");

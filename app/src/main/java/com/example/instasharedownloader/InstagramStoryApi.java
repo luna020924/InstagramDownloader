@@ -42,7 +42,7 @@ final class InstagramStoryApi {
             // The mobile API no longer reliably accepts web cookies alone. Convert the same
             // existing session to its native authorization form, in memory and on-device only.
             connection.setRequestProperty("Authorization", authorization(cookie));
-            String userId = cookieValue(cookie, "ds_user_id");
+            String userId = sessionUserId(cookie);
             connection.setRequestProperty("IG-Intended-User-ID", userId);
             connection.setRequestProperty("IG-U-DS-User-ID", userId);
             String deviceId = cookieValue(cookie, "ig_did");
@@ -93,7 +93,7 @@ final class InstagramStoryApi {
     }
 
     static String authorization(String cookie) throws IOException {
-        String userId = cookieValue(cookie, "ds_user_id");
+        String userId = sessionUserId(cookie);
         String sessionId = cookieValue(cookie, "sessionid");
         if (userId == null || !userId.matches("\\d+") || sessionId == null || sessionId.isEmpty()) {
             throw new IOException("Instagram login is required for story links.");
@@ -107,6 +107,18 @@ final class InstagramStoryApi {
         } catch (JSONException error) {
             throw new IOException("Instagram login is required for story links.");
         }
+    }
+
+    static String sessionUserId(String cookie) {
+        String userId = cookieValue(cookie, "ds_user_id");
+        if (userId != null && userId.matches("\\d+")) return userId;
+        // ds_user_id can expire independently of the authenticated session cookie.
+        // Read only its numeric account prefix; keep the signed session unchanged.
+        String sessionId = cookieValue(cookie, "sessionid");
+        if (sessionId == null) return null;
+        java.util.regex.Matcher prefix = java.util.regex.Pattern
+                .compile("^(\\d+)(?:%3[aA]|:)").matcher(sessionId);
+        return prefix.find() ? prefix.group(1) : null;
     }
 
     private static String cookieValue(String cookie, String key) {

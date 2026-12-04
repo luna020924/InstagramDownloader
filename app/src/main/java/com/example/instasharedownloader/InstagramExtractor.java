@@ -189,7 +189,7 @@ final class InstagramExtractor {
 
         try {
             String endpoint = "https://www.instagram.com/api/v1/media/" + mediaId + "/info/";
-            String body = fetchApi(endpoint, pageUrl, cookie);
+            String body = InstagramStoryApi.fetch(endpoint, pageUrl, cookie);
             return parseMediaInfo(body);
         } catch (IOException | JSONException e) {
             return new ArrayList<>();
